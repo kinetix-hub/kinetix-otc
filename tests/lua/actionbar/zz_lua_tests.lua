@@ -612,6 +612,36 @@ step(function()
     clearBars()
 end)
 
+-- drags the action of a button to another one, as the mouse does
+local function dragTo(source, dest)
+    local item, pos = source.item, { x = dest:getX() + 17, y = dest:getY() + 17 }
+    eq(item.onDragEnter(item, pos), true, 'drag starts')
+    item.onDragMove(item, pos)
+    item.onDragLeave(item, nil, pos)
+end
+step(function()
+    test('drag and drop on an assigned button: the two actions switch places', function()
+        Api.setBarLocked(1, false)
+        Api.createOrUpdateText(1, 1, 'exura san', true)
+        Api.createOrUpdateText(1, 2, 'exevo tempo mas san', true, 2)
+        Api.createOrUpdateAction(1, 3, 'Equip', ARMOR, 0, true)
+        Api.createOrUpdateMultiText(1, 4, 1, 'exori con', true)
+        for i = 1, 4 do mod.updateButton(button(1, i)) end
+        local function setting(n) return Api.getMapping(1, n).actionsetting end
+        dragTo(button(1, 1), button(1, 2))
+        eq(setting(1).chatText, 'exevo tempo mas san', 'spell of the destination'); eq(setting(1).aimOption, 2, 'its target option')
+        eq(setting(2).chatText, 'exura san', 'dragged spell')
+        eq(button(1, 1).cache.param, 'exevo tempo mas san', 'button of the source')
+        eq(button(1, 2).cache.param, 'exura san', 'button of the destination')
+        dragTo(button(1, 2), button(1, 3))
+        eq(setting(2).useObject, ARMOR, 'object'); eq(setting(2).useEquipSmartMode, true, 'its smart mode')
+        eq(setting(3).chatText, 'exura san', 'spell on the object')
+        dragTo(button(1, 3), button(1, 4))
+        eq(setting(3).multiActions[1].chatText, 'exori con', 'multi-action'); eq(setting(4).chatText, 'exura san', 'spell on the multi-action')
+    end)
+    clearBars()
+end)
+
 step(function()
     g_game.isOnline = real.isOnline
     g_game.getLocalPlayer = real.getLocalPlayer
