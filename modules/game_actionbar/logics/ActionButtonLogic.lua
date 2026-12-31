@@ -1694,7 +1694,25 @@ function onDragItemLeave(self, mousePos, button)
             end
         end
     end
-    local isButtonEmpty = buttonIsEmpty(destButton)
+    -- The stored settings are swapped, not rebuilt from the caches: updateButton clears the cache of the destination.
+    local source = ApiJson.getMapping(draggedBarID, draggedButtonID)
+    local dest = ApiJson.getMapping(destBarID, destButtonID)
+    local destSetting = dest and dest["actionsetting"]
+    if source and destSetting and next(destSetting) then
+        dest["actionsetting"], source["actionsetting"] = source["actionsetting"], destSetting
+        if cacheMultiActionButtons then
+            cacheMultiActionButtons[destButton] = nil
+        end
+        if clearMultiActionCooldownEvents then
+            clearMultiActionCooldownEvents(destButton:getId())
+        end
+        updateButton(destButton)
+        removeCooldown(destButton)
+        resetDragWidget(self, button)
+        self:setBorderColor('alpha')
+        return
+    end
+
     if button.cache.actionType == UseTypes["chatText"] then
         ApiJson.createOrUpdateText(tonumber(destBarID), tonumber(destButtonID), button.cache.param,
             button.cache.sendAutomatic, button.cache.aimOption)
@@ -1707,26 +1725,8 @@ function onDragItemLeave(self, mousePos, button)
         ApiJson.createOrUpdatePassive(tonumber(destBarID), tonumber(destButtonID), 1)
     end
     updateButton(destButton)
-    if isButtonEmpty then
-        ApiJson.removeAction(tonumber(draggedBarID), tonumber(draggedButtonID))
-        removeCooldown(destButton)
-        resetDragWidget(self, button)
-    else
-        if destButtonCache.actionType == UseTypes["chatText"] then
-            ApiJson.createOrUpdateText(tonumber(draggedBarID), tonumber(draggedButtonID), destButtonCache.param,
-                destButtonCache.sendAutomatic, destButtonCache.aimOption)
-        elseif destButtonCache.actionType == UseTypes["specialAction"] then
-            ApiJson.createOrUpdateSpecialAction(tonumber(draggedBarID), tonumber(draggedButtonID),
-                destButtonCache.specialAction)
-        elseif destButtonCache.itemId ~= 0 then
-            ApiJson.createOrUpdateAction(tonumber(draggedBarID), tonumber(draggedButtonID),
-                getActionName(destButtonCache.actionType), destButtonCache.itemId, destButtonCache.upgradeTier)
-        elseif destButtonCache.isPassive then
-            ApiJson.createOrUpdatePassive(tonumber(draggedBarID), tonumber(draggedButtonID), 1)
-        end
-
-        removeCooldown(destButton)
-        resetDragWidget(self, button)
-    end
+    ApiJson.removeAction(tonumber(draggedBarID), tonumber(draggedButtonID))
+    removeCooldown(destButton)
+    resetDragWidget(self, button)
     self:setBorderColor('alpha')
 end
