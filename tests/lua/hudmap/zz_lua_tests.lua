@@ -62,6 +62,7 @@ local function box(key) return options.panels.interfaceHUD:recursiveGetChildById
 step(function()
     g_minimap.saveOtmm = function() end -- the explored minimap of the user stays as it is
     g_game.setClientVersion(g_game.getFixedClientVersion())
+    g_game.setProtocolVersion(1540)
     if EnterGame and EnterGame.hide then EnterGame.hide() end
     local file = assert(io.open(RECORD, 'w'))
     file:write('< 100 000F\n< 200000 1D\n')
@@ -289,7 +290,14 @@ for mode = 0, 2 do
         test('view mode ' .. mode .. ': arcs around the center of the map', function()
             local middle = (arc('left'):getX() + arc('right'):getX() + arc('right'):getWidth()) / 2
             local off = map:getX() + map:getWidth() / 2 - middle
-            eq(off > 0 and off < 30, true, 'center ' .. off)
+            -- Eight pixels at the original 480 x 352 map scale.
+            local height = map:getHeight() - 2
+            if map:isKeepAspectRatioEnabled() then
+                local dim = map:getVisibleDimension()
+                height = math.min(height, (map:getWidth() - 2) * dim.height / dim.width)
+            end
+            local expected = 8 * height / 352
+            assert(math.abs(off - expected) <= 2, 'center ' .. off .. ', expected ' .. expected)
         end)
         test('view mode ' .. mode .. ': no more tiles than the server sends', function()
             local seen = map:getVisibleDimension()
@@ -319,9 +327,10 @@ step(function()
         box('showArcsCheckBox'):setChecked(true)
     end)
 end)
-step(function() options.toggle(); local tab = options.controller.ui.optionsTabBar:getChildByIndex(2)
-    tab.Button:onClick(); tab:getChildById('1').Button:onClick()
-    options.setOption('creatureHudEnabled', false) end)
+step(function()
+    assert(options.openOptionsCategory('Interface', 'HUD'), 'HUD options page')
+    options.setOption('creatureHudEnabled', false)
+end)
 shot('page')
 -- frames, target highlight, loot glow and melee swing
 local dragon, knight, oldMark

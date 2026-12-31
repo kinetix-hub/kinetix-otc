@@ -36,6 +36,7 @@ local function find(panel, id) return page(panel):recursiveGetChildById(id) end
 local function shot(name) g_app.doScreenshot('wtest_opt_' .. modules.client_locales.getCurrentLocale().name .. '_' .. name .. '.png') end
 
 local saved = {}
+local savedAdvanced
 -- the test writes real options: what it changes goes back at the end
 local TOUCHED = { 'hdMode', 'keyboardDelay', 'useDefaultKeyDelay', 'soundMaster', 'soundMusic', 'soundUI', 'battleSoundOwnBattle',
     'battleSoundOwnBattlesubChannelsSpells', 'backgroundFrameRate', 'confirmStorePurchases',
@@ -46,6 +47,15 @@ step(function()
     for _, key in ipairs(TOUCHED) do saved[key] = options.getOption(key) end
     if EnterGame and EnterGame.hide then EnterGame.hide() end
     options.toggle()
+    savedAdvanced = options.isShowingAdvancedOptions()
+    options.setShowAdvancedOptions(false, false)
+    test('basic Options: Show Arcs label fits', function()
+        local box = find('basicPanel', 'basicShowArcs')
+        assert(box and box:isVisible(), 'basic checkbox missing')
+        assert(box:getTextSize().width <= box:getWidth() - 15, 'Show Arcs text is clipped')
+    end)
+    -- The page indexes below describe the advanced menu, regardless of the previous user preference.
+    options.setShowAdvancedOptions(true, false)
 end)
 
 -- every page keeps its column above the buttons of the bottom
@@ -587,6 +597,7 @@ step(function()
 end)
 step(function()
     for _, key in ipairs(TOUCHED) do options.setOption(key, saved[key], true) end
+    options.setShowAdvancedOptions(savedAdvanced, false)
 end)
 step(function()
     g_logger.warning(string.format('LUATEST SUMMARY passed=%d failed=%d', passed, failed))

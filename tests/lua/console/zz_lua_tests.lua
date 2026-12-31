@@ -81,6 +81,7 @@ local LOCAL_CHAT = tr('Local Chat')
 
 step(function()
     g_game.setClientVersion(g_game.getFixedClientVersion())
+    g_game.setProtocolVersion(1540)
     if EnterGame and EnterGame.hide then EnterGame.hide() end
     for _, name in ipairs({ 'client_background', 'client_bottommenu' }) do
         if modules[name] and modules[name].hide then modules[name].hide() end
@@ -976,7 +977,22 @@ step(function()
         bar:selectNextTab(); eq(bar:getCurrentTab(), bar:getTabs()[1], 'Tab goes round to the first')
         eq(bar:getCurrentTab():isVisible(), true, 'and shows it')
         for i = 1, 20 do console.removeTab('Room ' .. i) end
-        eq(after:isVisible(), false, 'all in sight again')
+        -- First login can leave additional channels open. The arrow remains while they exceed the available width.
+        local function occupiedWidth()
+            local tabs = bar:getTabs()
+            local width = math.max(0, #tabs - 1) * bar.tabSpacing
+            for _, tab in ipairs(tabs) do width = width + tab:getWidth() end
+            return width
+        end
+        eq(after:isVisible(), occupiedWidth() > bar:getWidth(), 'remaining channels determine overflow')
+        while occupiedWidth() > bar:getWidth() do
+            assert(#bar.postTabs > 0, 'overflow without a hidden right tab')
+            console.removeTab(bar.postTabs[#bar.postTabs])
+            eq(after:isVisible(), occupiedWidth() > bar:getWidth(), 'arrow follows the remaining width')
+        end
+        eq(#bar.preTabs + #bar.postTabs, 0, 'all tabs in sight')
+        eq(after:isVisible(), false, 'hide right arrow as soon as the tabs fit')
+        eq(panel:getChildById('prevChannelButton'):isVisible(), false, 'hide left arrow too')
     end)
 end)
 
@@ -1036,6 +1052,38 @@ step(function()
         message(22, 'You see a dead rat.')
         eq(screen('Voc\234 v\234: dead rat.'), 'highCenterLabel', 'look')
         eq(where('Voc\234 v\234: dead rat.'), SERVER_LOG, 'console')
+        options.setOption('showInfoMessagesInConsole', false)
+        message(22, 'You see a blue rat.')
+        eq(where('Voc\234 v\234: blue rat.'), '', 'Look filter still applies')
+        eq(screen('Voc\234 v\234: blue rat.'), 'highCenterLabel', 'Look still shown on screen')
+        local loot = console.openLootTab()
+        message(31, 'Loot of a rat: an apple.')
+        assert(find(loot, 'an apple'), 'open Loot still receives the translated message with Info off')
+        console.removeTab(loot)
+        options.setOption('showInfoMessagesInConsole', true)
+        message(31, 'Loot of a rat: a pear.')
+        assert(find(console.serverTab, 'a pear'), 'closed Loot falls back to Server Log')
+        message(34, 'party routing while Portuguese is selected', b16(0))
+        assert(find(console.serverTab, 'party routing while Portuguese is selected'), 'channel fallback')
+        message(33, 'guild routing while Portuguese is selected', b16(0))
+        assert(find(console.getChannelTab(0), 'guild routing while Portuguese is selected'), 'stable channel ID')
+        textmessage.displayLocalMessage('Local diagnostic while Portuguese is selected')
+        assert(find(console.serverTab, 'Local diagnostic while Portuguese is selected'), 'local Server Log message')
+        -- A true language switch also changes the captions of already open tabs.
+        locales.setLocale('en')
+        locales.changeLocale('pt')
+        local localizedLoot = console.openLootTab()
+        locales.changeLocale('en')
+        assert(console.getLootTab() == localizedLoot, 'Loot identity survives a language change')
+        message(31, 'Loot of a rat: a plum.')
+        assert(find(localizedLoot, 'a plum'), 'Loot message reaches the same tab after retranslation')
+        local lootId = localizedLoot.channelId
+        console.onChannelEvent(lootId, 'Test player', ChannelEvent.Join)
+        assert(find(localizedLoot, 'Test player has entered the channel.'), 'channel event reaches renamed tab')
+        console.onCloseChannel(lootId)
+        assert(localizedLoot.closedByServer and not console.getLootTab(), 'server closes the renamed channel')
+        console.removeTab(localizedLoot)
+        locales.changeLocale('en')
     end)
     test('server messages: quick enough for a hunt', function()
         local start = g_clock.realMillis()
@@ -1093,6 +1141,19 @@ step(function()
 end)
 
 step(function()
+    test('logout clears tabs whose captions changed language and hides their navigation arrows', function()
+        local locales = modules.client_locales
+        local before = locales.getCurrentLocale().name
+        locales.changeLocale('pt')
+        local tab = console.openLootTab()
+        locales.changeLocale('en')
+        console.clear()
+        assert(tab:isDestroyed(), 'renamed Loot tab survived logout')
+        eq(#bar.preTabs + #bar.postTabs, 0, 'no tabs out of sight after logout')
+        eq(panel:getChildById('nextChannelButton'):isVisible(), false, 'right arrow hidden')
+        eq(panel:getChildById('prevChannelButton'):isVisible(), false, 'left arrow hidden')
+        locales.changeLocale(before)
+    end)
     g_settings.setList('console_server_message_tabs', serverTabs)
     options.hide()
     g_game.isOnline = online
