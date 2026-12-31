@@ -50,6 +50,16 @@ local function child(window, id)
     return window:recursiveGetChildById(id)
 end
 
+-- Focus a field together with every ancestor up to rootWidget so ActiveState
+-- (and keyboard routing) reaches inputs nested inside TibiaColumnLayout / TibiaColumnLayoutGroup.
+local function focusField(widget)
+    local cur = widget
+    while cur and cur ~= rootWidget do
+        cur:focus()
+        cur = cur:getParent()
+    end
+end
+
 -- Ok, Apply and Cancel; Enter is Ok and Esc is Cancel (onReturnPressedFunction and onCancelPressedFunction)
 local function bindButtons(window, accept, cancel)
     cancel = cancel or closeAssignWindow
@@ -281,7 +291,7 @@ function assignSpell(button, multiSlotIndex, custom)
         filter()
     end
     populate(true)
-    search:focus()
+    focusField(search)
 
     local function okFunc(destroy)
         local selected = radio:getSelectedWidget()
@@ -361,7 +371,7 @@ function assignText(button, multiSlotIndex, custom)
     textWidget.onTextChange = function(_, text)
         setAcceptEnabled(ui, #text > 0)
     end
-    textWidget:focus()
+    focusField(textWidget)
     local hasText = #param > 0
     -- a new text is sent automatically by default
     tickWidget:setChecked(not hasText or sendAuto or false)
