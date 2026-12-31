@@ -74,6 +74,29 @@ local function run()
         assert(#wrong == 0, table.concat(wrong, '; '))
     end)
 
+    test('logout is bound above NPC dialogs and ignored offline', function()
+        local root = g_ui.getRootWidget()
+        local logout = Keybind.defaultKeybinds['Misc._Logout']
+        eq(logout.widget, root, 'logout must be bound above the NPC and game panels')
+        local calls = 0
+        with({
+            { g_game, 'isOnline', function() return false end },
+            { g_game, 'safeLogout', function() calls = calls + 1 end },
+        }, function()
+            press('Misc._Logout')
+            eq(calls, 0, 'offline')
+        end)
+        online(function()
+            eq(signalcall(root.onKeyPress, root, KeyQ, KeyboardCtrlModifier, 0), true, 'Ctrl+Q consumed')
+            eq(calls, 1, 'online logout')
+            eq(signalcall(root.onKeyPress, root, KeyL, KeyboardCtrlModifier, 0), true, 'Ctrl+L consumed')
+            eq(calls, 2, 'primary logout shortcut')
+        end, {
+            { g_game, 'isConnectionOk', function() return true end },
+            { g_game, 'safeLogout', function() calls = calls + 1 end },
+        })
+    end)
+
     test('no default key belongs to two actions', function()
         for _, mode in ipairs({ ON, OFF }) do
             local owner = {}
@@ -343,14 +366,58 @@ local function run()
         end)
     end)
 
-    test('the names fit in the list and are translated', function()
-        local label, cut = g_ui.createWidget('KeybindsTableColumn', rootWidget), {}
-        for _, keybind in pairs(Keybind.defaultKeybinds) do
-            label:setText(tr(keybind.category) .. ': ' .. tr(keybind.action))
-            if label:getTextSize().width > 284 then cut[#cut + 1] = label:getText() end
-        end
-        label:destroy()
-        assert(#cut == 0, table.concat(cut, ' | '))
+    test('the rendered English names fit in the list and compact labels are translated', function()
+        local options, locales = modules.client_options, modules.client_locales
+        local before = locales.getCurrentLocale().name
+        local expected = {
+            ['Show/hide Show Server messages in current channel'] = 'Toggle channel server messages',
+            ['Clear oldest message from Game Window'] = 'Clear oldest game message',
+            ['Allow/disallow all characters to Exiva me'] = 'Toggle Exiva for everyone'
+        }
+        local ok, err = pcall(function()
+            assert(options.openOptionsCategory('Controls', 'General Hotkeys'))
+            options.setHotkeyPage('general')
+            local tableWidget = options.controller.ui:recursiveGetChildById('keybinds')
+            assert(tableWidget and tableWidget.dataSpace, 'hotkey table missing')
+            for _, language in ipairs({ 'en', 'pt', 'de', 'es', 'pl', 'sv' }) do
+                locales.setLocale(language)
+                options.updateKeybinds()
+                local cut, count = {}, 0
+                for _, row in ipairs(tableWidget.dataSpace:getChildren()) do
+                    local label = row:getChildByIndex(1)
+                    if expected[row.action] then
+                        count = count + 1
+                        eq(label:getText(), tr(row.category) .. ': ' .. tr(expected[row.action]), language)
+                        eq(row:getTooltip(), tr(row.category) .. ': ' .. tr(row.action), 'full name tooltip')
+                        assert(Keybind.getAction(row.category, row.action), 'saved action name changed')
+                    end
+                    if language == 'en' or expected[row.action] then
+                        if label:getTextSize().width > 284 or label:isTextElided() then
+                            cut[#cut + 1] = label:getText()
+                        end
+                    end
+                end
+                eq(count, 3, 'all compact labels present')
+                assert(#cut == 0, language .. ': ' .. table.concat(cut, ' | '))
+                if language == 'en' or language == 'pt' then
+                    local field = options.panels.keybindsPanel.search.field
+                    for _, query in ipairs({ tr('Toggle Exiva for everyone'), 'Allow/disallow all characters to Exiva me' }) do
+                        field:setText(query)
+                        options.performeSearchActions()
+                        local visible = {}
+                        for _, row in ipairs(tableWidget.dataSpace:getChildren()) do
+                            if row:isExplicitlyVisible() then visible[#visible + 1] = row.action end
+                        end
+                        eq(table.concat(visible, '|'), 'Allow/disallow all characters to Exiva me', 'search: ' .. query)
+                    end
+                    field:setText('')
+                    options.performeSearchActions()
+                end
+            end
+        end)
+        locales.setLocale(before)
+        options.hide()
+        assert(ok, err)
     end)
 end
 

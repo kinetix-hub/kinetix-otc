@@ -1,4 +1,3 @@
-local actionNameLimit = 39
 local changedOptions = {}
 local changedKeybinds = {}
 local changedHotkeys = {}
@@ -22,8 +21,18 @@ local actionBarKeys = {}
 local actionBarRowsEvent
 local actionBarNames = { 'Bottom', 'Bottom', 'Bottom', 'Left', 'Left', 'Left', 'Right', 'Right', 'Right' }
 
--- the English names are the key of the saved hotkeys (Keybind, row.category and row.action): only the shown text is
--- translated
+-- Saved action names stay stable. Short labels fit the General Hotkeys table while the full names remain available
+-- for editing, searching and tooltips.
+local SHORT_ACTION_LABELS = {
+    ['Show/hide Show Server messages in current channel'] = 'Toggle channel server messages',
+    ['Clear oldest message from Game Window'] = 'Clear oldest game message',
+    ['Allow/disallow all characters to Exiva me'] = 'Toggle Exiva for everyone'
+}
+
+local function actionLabel(action)
+    return tr(SHORT_ACTION_LABELS[action] or action)
+end
+
 local function keybindName(category, action)
     return string.format('%s: %s', tr(category), tr(action))
 end
@@ -433,7 +442,7 @@ local function matchesSearch(row, searchText)
         return true
     end
     -- the whole name (the cell may be shortened) and the English one, by which many players know the action
-    local texts = { row.fullName or row:getChildByIndex(1):getText(), row.englishName or '',
+    local texts = { row.fullName or '', row.englishName or '', row:getChildByIndex(1):getText(),
         row:getChildByIndex(2):getText(), row:getChildByIndex(3):getText() }
     for _, text in ipairs(texts) do
         if text:lower():find(searchText, 1, true) then
@@ -840,7 +849,7 @@ function updateKeybinds()
         if categoryA ~= categoryB then
             return categoryA < categoryB
         end
-        return tr(keybindA.action) < tr(keybindB.action)
+        return actionLabel(keybindA.action) < actionLabel(keybindB.action)
     end)
 
 
@@ -896,14 +905,8 @@ end
 function addKeybind(category, action, primary, secondary)
     local rawText = keybindName(category, action)
     local categoryColor = keybindColor('Category')
-    local text = string.format('[color=%s]%s:[/color] %s', categoryColor, tr(category), tr(action))
-    local tooltip = nil
-
-    if rawText:len() > actionNameLimit then
-        tooltip = rawText
-        -- the colour codes ("[color=...]" and "[/color]") do not count in the limit
-        text = text:sub(1, actionNameLimit + #string.format('[color=%s]', categoryColor) + 8) .. '...'
-    end
+    local text = string.format('[color=%s]%s:[/color] %s', categoryColor, tr(category), actionLabel(action))
+    -- TibiaTableCell elides by pixel width, preserving the coloured label and the whole text.
 
     local row = panels.keybindsPanel.tablePanel.keybinds:addRow({ {
         coloredText = {
@@ -925,8 +928,8 @@ function addKeybind(category, action, primary, secondary)
     row.fullName = rawText
     row.englishName = string.format('%s: %s', category, action)
 
-    if tooltip then
-        row:setTooltip(tooltip)
+    if SHORT_ACTION_LABELS[action] or row:getChildByIndex(1):isTextElided() then
+        row:setTooltip(rawText)
     end
 
     row:getChildByIndex(2).edit.onClick = editKeybindPrimary
