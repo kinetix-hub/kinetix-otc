@@ -2413,7 +2413,7 @@ function setupViewMode(mode)
             height = 11
         })
     elseif mode == 1 then
-        gameMapPanel:setKeepAspectRatio(false)
+        gameMapPanel:setKeepAspectRatio(true)
         gameMapPanel:setLimitVisibleRange(true)
         gameMapPanel:setZoom(11)
         gameMapPanel:setVisibleDimension({
@@ -2557,14 +2557,12 @@ function updateMapFrame()
 
     local padding = gameMapPanel:getPaddingRect()
     local width, height = padding.width - 2, padding.height - 2
-    if currentViewMode == 0 then
-        local dimension = gameMapPanel:getVisibleDimension()
-        local scaled = math.floor(height * dimension.width / dimension.height)
-        if scaled <= width then
-            width = scaled
-        else
-            height = math.floor(width * dimension.height / dimension.width)
-        end
+    local dimension = gameMapPanel:getVisibleDimension()
+    local scaled = math.floor(height * dimension.width / dimension.height)
+    if scaled <= width then
+        width = scaled
+    else
+        height = math.floor(width * dimension.height / dimension.width)
     end
     local left = math.floor((padding.width - 1) / 2) - math.floor((width - 1) / 2)
     local top = math.floor((padding.height - 1) / 2) - math.floor((height - 1) / 2)
